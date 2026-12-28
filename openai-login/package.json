@@ -1,9 +1,12 @@
 {
   "name": "@local/dsh-openai-login",
-  "version": "0.1.0",
+  "version": "0.2.1",
   "private": true,
-  "description": "OpenAI account sign-in and provider activation for the DeepSeek Harness Models page",
+  "description": "OpenAI account sign-in, provider activation and Codex quota on the DeepSeek Harness Models page",
   "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -12,6 +15,8 @@
   },
   "files": [
     "index.js",
+    "quota.js",
+    "auto-review-compat.js",
     "client.js",
     "cordis.patch.yml",
     "locale/*.json",

@@ -11,11 +11,13 @@
  * behind a small same-origin JSON endpoint, so the Client card stays a pure
  * view and never talks to OpenAI itself.
  *
- * Everything is resolved per request: a route added, a credential stored, or
- * a plugin reloaded is visible on the next poll without restarting the Host.
+ * Sign-in status is resolved per request. Codex quota refreshes independently
+ * so slow upstream requests never block login, logout or status polling.
  *
  * @module @local/dsh-openai-login/index
  */
+import { createQuota } from './quota.js';
+import { installCodexAutoReviewCompat } from './auto-review-compat.js';
 
 /** Route defaults; the bundle patch may override any of them. */
 const DEFAULTS = {
@@ -229,6 +231,7 @@ function valueAt(value, path) {
  * @returns {{ snapshot: Function, start: Function, answer: Function, cancel: Function, signOut: Function, enableRoute: Function, dispose: Function }} the owner.
  */
 function createAuthPanel(ctx, options) {
+  const quota = createQuota(ctx, options);
   /** The one attempt this Host is driving, or null. */
   let attempt = null;
 
@@ -287,9 +290,10 @@ function createAuthPanel(ctx, options) {
 
   /**
    * Describe the live state the card renders.
+   * @param {boolean} [refreshQuota] - bypass the quota cache on manual refresh.
    * @returns {Promise<object>} detached state.
    */
-  async function snapshot() {
+  async function snapshot(refreshQuota = false) {
     const authorization = ctx.get('authorization');
     const credentials = ctx.get('credentials');
     const llm = ctx.get('llm');
@@ -321,6 +325,7 @@ function createAuthPanel(ctx, options) {
       modelPluginId: options.modelPluginId,
       routeActive,
       signedIn,
+      quota: signedIn && quota && attempt?.phase !== 'running' ? quota(refreshQuota) : null,
       modelCount,
       flow: flow === undefined ? null : {
         label: flow.label,
@@ -530,6 +535,9 @@ function createHandler(panel, options) {
       if (!sameOrigin(req)) throw failure('cross-origin', 'mutations are accepted only from this origin');
       const body = await readJson(req);
       switch (path) {
+        case '/refresh-quota':
+          sendJson(res, 200, await panel.snapshot(true));
+          return;
         case '/login':
           sendJson(res, 200, await panel.start(body));
           return;
@@ -574,6 +582,10 @@ export function apply(ctx, config) {
     path: options.basePath,
     handler: createHandler(panel, options),
   }), 'openai-login: sign-in endpoints');
+
+  if (options.provider === 'openai-codex') {
+    installCodexAutoReviewCompat(ctx, options.provider);
+  }
 
   ctx.effect(() => () => panel.dispose(), 'openai-login: active sign-in attempt');
 }

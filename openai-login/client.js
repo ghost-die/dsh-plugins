@@ -4,9 +4,9 @@
  * Renders one compact card in Settings → Models. The card is a pure view over
  * the Host half's same-origin JSON endpoint: it starts and cancels the OpenAI
  * account login, supports browser and device-code methods, shows the
- * verification code, and reports whether the OpenAI Codex route is installed
- * and signed in. No credentials ever travel
- * through this module.
+ * verification code, reports whether the OpenAI Codex route is installed and
+ * signed in, and shows Codex subscription usage supplied by the Host. No
+ * credentials ever travel through this module.
  *
  * Written as a plain browser module for `window.__ModuleLoader__`; React comes
  * from the page's module table, and every visible string follows the active
@@ -58,7 +58,28 @@ window.__ModuleLoader__.load({
         loginMethodBrowser: 'Browser login (opens OpenAI in a new tab)',
         loginMethodDevice: 'Device code login (best for remote or headless hosts)',
         manualCodeMessage: 'Complete sign-in in the browser, or paste the final redirect URL from the browser here:',
-        privacy: 'The credential is stored on this machine by the Harness credential service; this card never reads it.',
+        quotaTitle: 'Codex usage',
+        quotaPlan: 'Plan',
+        quotaRefresh: 'Refresh',
+        quotaRefreshing: 'Refreshing…',
+        quotaLoading: 'Reading usage…',
+        quotaUpdated: 'Last updated {time}',
+        quotaAutomatic: 'Refresh automatically when this page is open',
+        quotaRemaining: '{percent}% remaining',
+        quotaResets: 'Resets {time}',
+        quotaResetUnknown: 'Reset time unavailable',
+        quotaWindow: '{period} limit',
+        quotaWeekly: 'Weekly limit',
+        quotaFiveHour: '5-hour limit',
+        quotaGeneral: 'Usage limit',
+        unitDay: 'd',
+        unitHour: 'h',
+        unitMinute: 'min',
+        quotaErrorAuth: 'OpenAI sign-in has expired or is not authorized for usage. Use a model once to let the built-in transport refresh authorization, or sign in again, then refresh usage.',
+        quotaErrorLimited: 'Usage is temporarily rate-limited. Try refreshing later.',
+        quotaErrorUnavailable: 'Usage is temporarily unavailable.',
+        quotaErrorMissing: 'OpenAI did not return a usage window for this account.',
+        privacy: 'Credentials stay in the Harness credential store on this machine. Only the Host reads them to fetch usage; they never reach this card.',
       },
       zh: {
         title: 'OpenAI 账户',
@@ -95,7 +116,28 @@ window.__ModuleLoader__.load({
         loginMethodBrowser: '浏览器登录（在新标签页打开 OpenAI）',
         loginMethodDevice: '设备码登录（适合远程或无界面主机）',
         manualCodeMessage: '在浏览器中完成登录，或把浏览器最终跳转地址粘贴到这里：',
-        privacy: '凭证由 Harness 凭证服务保存在本机，此卡片不会读取它。',
+        quotaTitle: 'Codex 额度',
+        quotaPlan: '套餐',
+        quotaRefresh: '刷新',
+        quotaRefreshing: '刷新中…',
+        quotaLoading: '正在读取额度…',
+        quotaUpdated: '更新于 {time}',
+        quotaAutomatic: '页面打开时自动刷新',
+        quotaRemaining: '剩余 {percent}%',
+        quotaResets: '重置于 {time}',
+        quotaResetUnknown: '重置时间未知',
+        quotaWindow: '{period}额度',
+        quotaWeekly: '每周额度',
+        quotaFiveHour: '5 小时额度',
+        quotaGeneral: '额度',
+        unitDay: '天',
+        unitHour: '小时',
+        unitMinute: '分钟',
+        quotaErrorAuth: 'OpenAI 登录已过期，或当前授权无法读取额度。使用一次模型让内置传输刷新授权，或重新登录，然后再刷新额度。',
+        quotaErrorLimited: '额度服务暂时限流，请稍后刷新。',
+        quotaErrorUnavailable: '暂时无法读取额度。',
+        quotaErrorMissing: 'OpenAI 没有为这个账号返回可用的额度窗口。',
+        privacy: '凭证保存在本机的 Harness 凭证服务中，仅由 Host 端读取以查询额度，不会传给此卡片。',
       },
     };
 
@@ -159,6 +201,91 @@ window.__ModuleLoader__.load({
      */
     function fill(template, values) {
       return template.replace(/\{(\w+)\}/gu, (match, key) => String(values[key] ?? match));
+    }
+
+    /**
+     * Locale used for numbers and local reset times.
+     * @param {string} locale - active UI locale id.
+     * @returns {string} an Intl locale tag.
+     */
+    function intlLocale(locale) {
+      return String(locale).toLowerCase().startsWith('zh') ? 'zh-CN' : 'en';
+    }
+
+    /**
+     * Name a quota window from its actual duration, not its position in the response.
+     * @param {number | null} seconds - window length, if the Host could read it.
+     * @param {Record<string, string>} t - localized text.
+     * @returns {string} window title.
+     */
+    function windowTitle(seconds, t) {
+      if (seconds === 604800) return t.quotaWeekly;
+      if (seconds === 18000) return t.quotaFiveHour;
+      if (!Number.isFinite(seconds) || seconds <= 0) return t.quotaGeneral;
+      if (seconds % 86400 === 0) return fill(t.quotaWindow, { period: `${seconds / 86400} ${t.unitDay}` });
+      if (seconds % 3600 === 0) return fill(t.quotaWindow, { period: `${seconds / 3600} ${t.unitHour}` });
+      return fill(t.quotaWindow, { period: `${Math.round(seconds / 60)} ${t.unitMinute}` });
+    }
+
+    /**
+     * Recognize the plan names the Codex service documents, with a readable fallback.
+     * @param {string} plan - normalized plan id from the Host.
+     * @returns {string} display label.
+     */
+    function planLabel(plan) {
+      const known = {
+        free: 'Free',
+        go: 'Go',
+        plus: 'Plus',
+        pro: 'Pro',
+        prolite: 'Pro Lite',
+        promax: 'Pro Max',
+        team: 'Team',
+        business: 'Business',
+        enterprise: 'Enterprise',
+        education: 'Education',
+        edu: 'Edu',
+        edu_plus: 'Edu Plus',
+        edu_pro: 'Edu Pro',
+        free_workspace: 'Free Workspace',
+        self_serve_business_prolite: 'Business Pro Lite',
+        self_serve_business_usage_based: 'Business (usage-based)',
+        ent26: 'Enterprise',
+        enterprise_cbp_automation: 'Enterprise',
+        enterprise_cbp_usage_based: 'Enterprise (usage-based)',
+      };
+      if (Object.hasOwn(known, plan)) return known[plan];
+      return String(plan).split('_').map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(' ');
+    }
+
+    /**
+     * Format a successful read and a reset as local date/time text.
+     * @param {number} epoch - milliseconds since epoch.
+     * @param {string} locale - Intl locale tag.
+     * @param {boolean} withDate - include the calendar date.
+     * @returns {string} local time.
+     */
+    function formatTime(epoch, locale, withDate) {
+      try {
+        return new Intl.DateTimeFormat(locale, withDate
+          ? { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }
+          : { hour: '2-digit', minute: '2-digit' }).format(new Date(epoch));
+      } catch {
+        return '—';
+      }
+    }
+
+    /**
+     * Localized, sanitized failure line for the quota area.
+     * @param {string} code - stable code supplied by the Host.
+     * @param {Record<string, string>} t - localized text.
+     * @returns {string} status message.
+     */
+    function quotaErrorText(code, t) {
+      if (code === 'auth') return t.quotaErrorAuth;
+      if (code === 'limited') return t.quotaErrorLimited;
+      if (code === 'missing') return t.quotaErrorMissing;
+      return t.quotaErrorUnavailable;
     }
 
     /**
@@ -295,6 +422,9 @@ window.__ModuleLoader__.load({
       const flowAvailable = Boolean(state && state.flow !== null);
       const signedIn = Boolean(state && state.signedIn === true);
       const routeActive = Boolean(state && state.routeActive === true);
+      const quota = state && state.quota && typeof state.quota === 'object' ? state.quota : null;
+      const localeTag = intlLocale(activeLocale);
+      const percent = new Intl.NumberFormat(localeTag, { maximumFractionDigits: 1 });
 
       // A new question always starts from its first option (or an empty text
       // field); polling refreshes of the same question keep the draft intact.
@@ -417,6 +547,68 @@ window.__ModuleLoader__.load({
         meta.push(h('span', { className: 'oal-meta', key: 'models' }, fill(t.modelsAvailable, { count: state.modelCount })));
       }
 
+      let quotaView = null;
+      if (signedIn && quota !== null) {
+        const windows = Array.isArray(quota.windows) ? quota.windows : [];
+        const refreshing = quota.refreshing === true;
+        const updatedAt = Number.isFinite(quota.updatedAt) ? quota.updatedAt : null;
+        const quotaLines = [];
+        if (quota.error) {
+          quotaLines.push(h('p', { className: 'oal-error', role: 'alert', key: 'quota-error' }, quotaErrorText(quota.error, t)));
+        }
+        if (windows.length === 0 && refreshing) {
+          quotaLines.push(h('p', { className: 'oal-hint', key: 'quota-loading' }, t.quotaLoading));
+        }
+        for (const window of windows) {
+          const remaining = Number.isFinite(window.remaining) ? Math.max(0, Math.min(100, window.remaining)) : 0;
+          const title = windowTitle(window.seconds, t);
+          const percentText = fill(t.quotaRemaining, { percent: percent.format(remaining) });
+          const low = remaining <= 20;
+          quotaLines.push(h('div', { className: 'oal-window', key: `window-${window.slot}` },
+            h('div', { className: 'oal-window-head' },
+              h('span', { className: 'oal-window-name' }, title),
+              h('span', { className: low ? 'oal-window-remaining oal-low' : 'oal-window-remaining' }, percentText),
+            ),
+            h('div', {
+              className: 'oal-meter',
+              role: 'progressbar',
+              'aria-label': `${title}: ${percentText}`,
+              'aria-valuemin': 0,
+              'aria-valuemax': 100,
+              'aria-valuenow': remaining,
+            }, h('div', { className: low ? 'oal-meter-fill oal-low-fill' : 'oal-meter-fill', style: { width: `${remaining}%` } })),
+            h('span', { className: 'oal-reset' }, Number.isFinite(window.resetAt)
+              ? fill(t.quotaResets, { time: formatTime(window.resetAt, localeTag, true) })
+              : t.quotaResetUnknown),
+          ));
+        }
+        if (updatedAt !== null) {
+          quotaLines.push(h('p', { className: 'oal-hint', key: 'quota-updated' },
+            `${fill(t.quotaUpdated, { time: formatTime(updatedAt, localeTag, false) })} · ${t.quotaAutomatic}`));
+        }
+        quotaView = h('div', { className: 'oal-quota', key: 'quota' },
+          h('div', { className: 'oal-quota-head' },
+            h('div', { className: 'oal-quota-title-row' },
+              h('h4', { className: 'oal-quota-title' }, t.quotaTitle),
+              typeof quota.plan === 'string' && quota.plan.length > 0
+                ? h('span', { className: 'oal-plan', title: t.quotaPlan }, planLabel(quota.plan))
+                : null,
+            ),
+            h('button', {
+              type: 'button',
+              className: 'oal-button oal-small',
+              // Keep keyboard focus on the button through automatic and manual refreshes.
+              'aria-disabled': busy || refreshing ? 'true' : undefined,
+              'aria-busy': refreshing ? 'true' : undefined,
+              onClick: () => {
+                if (!busy && !refreshing) act('/refresh-quota');
+              },
+            }, refreshing ? t.quotaRefreshing : t.quotaRefresh),
+          ),
+          ...quotaLines,
+        );
+      }
+
       return h('section', { className: 'oal-card', 'aria-label': t.title },
         h('style', {
           key: 'style',
@@ -436,8 +628,8 @@ window.__ModuleLoader__.load({
               '.oal-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}',
               '.oal-inline{display:flex;align-items:center;gap:8px}',
               '.oal-button{box-sizing:border-box;height:32px;display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:0 12px;border:.5px solid var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-md);background:0 0;color:var(--dsw-alias-label-primary);font:inherit;font-size:13px;line-height:20px;cursor:pointer}',
-              '.oal-button:hover:not(:disabled){background:var(--dsw-alias-bg-layer-2)}',
-              '.oal-button:disabled{opacity:.55;cursor:default}',
+              '.oal-button:hover:not(:disabled):not([aria-disabled="true"]){background:var(--dsw-alias-bg-layer-2)}',
+              '.oal-button:disabled,.oal-button[aria-disabled="true"]{opacity:.55;cursor:default}',
               '.oal-primary{border-color:transparent;background:var(--dsw-alias-button-primary-fill);color:var(--dsw-alias-label-primary-foreground)}',
               '.oal-primary:hover:not(:disabled){background:var(--dsw-alias-button-primary-hover)}',
               '.oal-small{height:26px;font-size:12px;padding:0 8px}',
@@ -450,6 +642,20 @@ window.__ModuleLoader__.load({
               '.oal-input{box-sizing:border-box;flex:1;min-width:120px;height:32px;padding:0 10px;border:.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:13px;line-height:20px}',
               '.oal-footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}',
               '.oal-privacy{margin:0;color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:16px}',
+              '.oal-quota{display:flex;flex-direction:column;gap:10px;padding-top:10px;border-top:.5px solid var(--dsw-alias-border-l1)}',
+              '.oal-quota-head{display:flex;align-items:center;justify-content:space-between;gap:8px}',
+              '.oal-quota-title-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}',
+              '.oal-quota-title{margin:0;font-size:13px;font-weight:600;line-height:20px}',
+              '.oal-plan{padding:1px 7px;border:.5px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);font-size:11px;line-height:16px}',
+              '.oal-window{display:flex;flex-direction:column;gap:5px}',
+              '.oal-window-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:12px;line-height:18px}',
+              '.oal-window-name{color:var(--dsw-alias-label-secondary)}',
+              '.oal-window-remaining{font-variant-numeric:tabular-nums;font-weight:600;color:var(--dsw-alias-label-primary)}',
+              '.oal-low{color:var(--dsw-alias-state-warn-primary)}',
+              '.oal-meter{height:6px;overflow:hidden;border-radius:999px;background:var(--dsw-alias-bg-layer-2)}',
+              '.oal-meter-fill{height:100%;border-radius:999px;background:var(--dsw-alias-brand-primary)}',
+              '.oal-low-fill{background:var(--dsw-alias-state-warn-primary)}',
+              '.oal-reset{color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:16px}',
             ].join(''),
           },
         }),
@@ -461,6 +667,7 @@ window.__ModuleLoader__.load({
           h('span', { className: 'oal-status', role: 'status', 'aria-live': 'polite' }, status.label),
         ),
         ...lines,
+        quotaView,
         running && notice && (notice.code || notice.url) ? h('div', { className: 'oal-code-box', key: 'code-box' },
           notice.url ? h('a', { className: 'oal-link', href: notice.url, target: '_blank', rel: 'noreferrer noopener' }, t.open) : null,
           notice.code ? h('code', { className: 'oal-code' }, notice.code) : null,

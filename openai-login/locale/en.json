@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "OpenAI Account Sign-in",
-    "description": "Signs in with an OpenAI (ChatGPT) account through the built-in OpenAI Codex provider, enables the provider, and uses its models from the model list."
+    "description": "Signs in with an OpenAI (ChatGPT) account through the built-in OpenAI Codex provider, enables the provider and uses its models. The Models page shows your plan, remaining usage and reset times, with manual and automatic refresh. Also removes the unsupported temperature parameter from Codex auto-review requests. Usage is fetched by the Host from OpenAI with the existing authorization; disabling the plugin stops usage requests and display, without deleting credentials or the provider profile."
   },
   "card": {
     "title": "OpenAI account",

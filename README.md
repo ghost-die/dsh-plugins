@@ -7,7 +7,7 @@ DeepSeek Harness（DSH）插件仓库：**一个 Git 仓库可以放多个独立
 | 插件 | 说明 | DSH 安装地址 |
 | --- | --- | --- |
 | [GitHub Copilot 登录](./copilot-login/README.md) | 在「设置 → 模型」通过 GitHub 设备码登录，并启用 Copilot 提供方。 | `https://github.com/ghost-die/dsh-plugins.git#path:/copilot-login` |
-| [OpenAI 账户登录](./openai-login/README.md) | 在「设置 → 模型」用 OpenAI（ChatGPT）账号授权登录，并启用内置 OpenAI Codex 提供方。 | `https://github.com/ghost-die/dsh-plugins.git#path:/openai-login` |
+| [OpenAI 账户登录](./openai-login/README.md) | 在「设置 → 模型」用 OpenAI（ChatGPT）账号授权登录，启用内置 OpenAI Codex 提供方，并查看套餐与剩余额度。 | `https://github.com/ghost-die/dsh-plugins.git#path:/openai-login` |
 
 在 DSH **插件**页选择需要的插件，复制其「DSH 安装地址」到安装输入框；如要安装多个插件，分别安装对应地址即可。也可把同一地址交给 `plugin_manager` 的 `install_bundle`。
 
