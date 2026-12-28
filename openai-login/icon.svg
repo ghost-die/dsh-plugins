@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="OpenAI account sign-in">
+  <defs>
+    <linearGradient id="oal-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#102a2a"/>
+      <stop offset="1" stop-color="#0a6c5b"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="56" height="56" rx="14" fill="url(#oal-bg)"/>
+  <circle cx="29" cy="25" r="8" fill="#e8fff8"/>
+  <path d="M16 47c1.4-7.8 6.5-12.2 13-12.2S40.6 39.2 42 47Z" fill="#e8fff8"/>
+  <circle cx="45" cy="18" r="8" fill="#0d1f1f" stroke="#7fe3c8" stroke-width="2"/>
+  <path d="M45 14.5v7M41.5 18h7" stroke="#7fe3c8" stroke-width="2" stroke-linecap="round"/>
+</svg>

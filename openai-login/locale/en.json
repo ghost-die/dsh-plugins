@@ -1,0 +1,10 @@
+{
+  "meta": {
+    "title": "OpenAI Account Sign-in",
+    "description": "Signs in with an OpenAI (ChatGPT) account through the built-in OpenAI Codex provider, enables the provider, and uses its models from the model list."
+  },
+  "card": {
+    "title": "OpenAI account",
+    "subtitle": "Sign in with an OpenAI (ChatGPT) account, then pick OpenAI models from the model list. No API key is needed."
+  }
+}
